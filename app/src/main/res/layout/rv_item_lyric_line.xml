@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<TextView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/tvLine"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:gravity="center"
+    android:lineSpacingMultiplier="1.15"
+    android:paddingHorizontal="32dp"
+    android:paddingVertical="12dp"
+    android:textColor="?attr/colorOnSurface"
+    android:textSize="24sp"
+    android:textStyle="bold" />

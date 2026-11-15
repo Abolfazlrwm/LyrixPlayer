@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<menu xmlns:android="http://schemas.android.com/apk/res/android">
+    <item
+        android:id="@+id/menuAddToPlaylist"
+        android:title="@string/add_to_playlist" />
+    <item
+        android:id="@+id/menuSleepTimer"
+        android:title="@string/menu_sleep_timer" />
+    <item
+        android:id="@+id/menuSongDetails"
+        android:title="@string/song_details" />
+    <item
+        android:id="@+id/menuDeleteSong"
+        android:title="@string/delete_song" />
+</menu>

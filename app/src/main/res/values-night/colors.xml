@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="app_background">#FF000000</color>
+    <color name="surface_container_lowest">#FF000000</color>
+    <color name="surface_container_low">#FF000000</color>
+    <color name="surface_container">#FF000000</color>
+    <color name="surface_container_high">#FF000000</color>
+    <color name="surface_container_highest">#FF000000</color>
+    <color name="surface_dim">#FF000000</color>
+    <color name="surface_bright">#FF000000</color>
+</resources>
