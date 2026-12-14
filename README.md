@@ -97,9 +97,13 @@ The loop ends at the next line or an earlier explicit end tag. Blank lines, phra
 than half a second and lines without a safe end are not looped. Closing the lyrics, changing
 tracks or leaving the player also ends practice.
 
-**Try the [English/Persian sample](app/src/test/resources/karaoke.lrc).** Save the raw file, pick a
-track longer than ten seconds and choose **Lyrics → Change lyrics source → Import .lrc file**.
-Importing replaces that track’s saved lyrics, so use a spare track.
+**[Download the 12-second practice track](app/src/androidTest/assets/lyrix-demo.flac)** (choose
+**Download raw file**). Save it in Music, play *Light Up the Sky* and open **Lyrics**. The original
+instrumental has English and Persian timing cues embedded in the audio, so it works offline
+without replacing the lyrics on your own tracks. It is bundled only with the test APK.
+
+To try manual import instead, save the [standalone LRC](app/src/test/resources/karaoke.lrc) and
+choose **Lyrics → Change lyrics source → Import .lrc file** on that demo track.
 
 ```text
 [00:04.00][00:08.00]Light <00:04.50>up <00:05.00>the <00:05.50>sky<00:06.00>
@@ -147,9 +151,16 @@ cd lyrixplayer
 The debug APK is created in `app/build/outputs/apk/debug/`. You can also open the project in
 Android Studio and press **Run**.
 
-With a device or emulator attached, run `./gradlew :app:connectedDebugAndroidTest` to exercise
-real Android text layout, including Persian, wrapped lines and cancelled gestures. GitHub Actions
-runs the unit tests, builds the debug APK and checks the UI on Android 14.
+Use `./gradlew :app:connectedDebugAndroidTest` for the Android text-layout tests. The end-to-end
+player test is opt-in because it replaces the playback queue. With only a **disposable emulator**
+attached, run:
+
+```bash
+./gradlew :app:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.lyrixPlayback=true
+```
+
+GitHub Actions runs the full suite on separate Android 14 emulators in light and dark mode.
+The workflow also keeps a debug APK for review for seven days.
 
 ## Known limitations
 

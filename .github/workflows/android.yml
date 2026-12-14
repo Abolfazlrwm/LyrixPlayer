@@ -11,6 +11,15 @@ concurrency:
 
 jobs:
   check:
+    name: Playback (${{ matrix.theme }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - theme: dark
+            night: 'yes'
+          - theme: light
+            night: 'no'
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
@@ -25,6 +34,7 @@ jobs:
       - name: Test lyric timing and build both debug APKs
         run: ./gradlew :app:testDebugUnitTest :app:assembleDebug :app:assembleDebugAndroidTest
       - name: Keep a review build
+        if: matrix.theme == 'dark'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: lyrix-player-debug
@@ -33,7 +43,7 @@ jobs:
           retention-days: 7
       - name: Enable acceleration for the hosted Android emulator
         run: sudo setfacl -m "u:$(id -un):rw" /dev/kvm
-      - name: Test text layout and touch input on Android 14
+      - name: Test touch input and playback on Android 14
         uses: ReactiveCircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
         with:
           api-level: 34
@@ -41,4 +51,6 @@ jobs:
           arch: x86_64
           profile: pixel_4
           disable-animations: true
-          script: ./gradlew :app:connectedDebugAndroidTest
+          script: |
+            adb shell cmd uimode night ${{ matrix.night }}
+            ./gradlew :app:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.lyrixPlayback=true
