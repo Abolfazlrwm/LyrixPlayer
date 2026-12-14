@@ -13,6 +13,15 @@ concurrency:
 
 jobs:
   check:
+    name: Playback (${{ matrix.theme }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - theme: dark
+            night: 'yes'
+          - theme: light
+            night: 'no'
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
@@ -50,24 +59,19 @@ jobs:
           profile: pixel_4
           disable-animations: true
           script: |
-            adb shell cmd uimode night yes
+            adb shell cmd uimode night ${{ matrix.night }}
             adb install app/build/outputs/apk/debug/app-debug.apk
             adb install app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
-            mkdir -p frames/dark frames/light
+            mkdir -p frames/${{ matrix.theme }}
             adb shell am instrument -w com.ahmadrezagh671.lyrixplayer.test/androidx.test.runner.AndroidJUnitRunner | tee verification.txt
-            adb pull /sdcard/Android/data/com.ahmadrezagh671.lyrixplayer/files/. frames/dark/ || true
-            grep -F 'OK (' verification.txt
-            adb shell pm clear com.ahmadrezagh671.lyrixplayer
-            adb shell cmd uimode night no
-            adb shell am instrument -w com.ahmadrezagh671.lyrixplayer.test/androidx.test.runner.AndroidJUnitRunner | tee light.txt
-            adb pull /sdcard/Android/data/com.ahmadrezagh671.lyrixplayer/files/. frames/light/ || true
-            grep -F 'OK (' light.txt
+            adb logcat -d -s PracticeCheck:I ExoPlayerImplInternal:E AudioTrack:E
+            adb pull /sdcard/Android/data/com.ahmadrezagh671.lyrixplayer/files/. frames/${{ matrix.theme }}/ || true
+            grep -F 'OK (5 tests)' verification.txt
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
-          name: player-check
+          name: player-check-${{ matrix.theme }}
           retention-days: 2
           path: |
             frames/**/*.png
             verification.txt
-            light.txt

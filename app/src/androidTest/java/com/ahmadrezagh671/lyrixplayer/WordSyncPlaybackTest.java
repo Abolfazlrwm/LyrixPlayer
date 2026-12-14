@@ -196,6 +196,18 @@ public class WordSyncPlaybackTest {
                             .setTitle(title).setArtist(artist).setDurationMs(length).build())
                     .build();
             scenario.onActivity(activity -> PlaybackConnection.get(activity).runWhenReady(player -> {
+                player.addListener(new Player.Listener() {
+                    @Override
+                    public void onPlayWhenReadyChanged(boolean ready, int reason) {
+                        android.util.Log.i("PracticeCheck", "playWhenReady=" + ready + " reason=" + reason
+                                + " position=" + player.getCurrentPosition());
+                    }
+
+                    @Override
+                    public void onPlayerError(androidx.media3.common.PlaybackException error) {
+                        android.util.Log.e("PracticeCheck", "Playback error", error);
+                    }
+                });
                 player.setMediaItem(song, 2650L);
                 player.prepare();
             }));
