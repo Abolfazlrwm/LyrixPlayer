@@ -134,7 +134,7 @@ public class LyricsAdapter extends RecyclerView.Adapter<LyricsAdapter.LineViewHo
             super(itemView);
             textLine = itemView.findViewById(R.id.tvLine);
             accent = new ForegroundColorSpan(MaterialColors.getColor(
-                    itemView, com.google.android.material.R.attr.colorPrimary));
+                    itemView, androidx.appcompat.R.attr.colorPrimary));
         }
 
         /** Move the same two spans without replacing text or restarting the line fade. */

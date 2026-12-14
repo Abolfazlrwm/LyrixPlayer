@@ -51,6 +51,13 @@ public class LrcParserTest {
     }
 
     @Test
+    public void trimmedControlCharactersNeverExtendTheSpanPastTheDisplayedText() {
+        Lyrics lyrics = parse("[00:00]<00:00>First <00:01>last\0");
+        assertEquals("First last", lyrics.lines.get(0).text);
+        assertHighlight(lyrics, 1000, 0, "last", -1);
+    }
+
+    @Test
     public void handlesEmojiAndAdjacentSyllablesWithoutSplittingOnSpaces() {
         Lyrics lyrics = parse("[00:00]<00:00>🎧<00:00.25>می‌<00:00.50>خوانم!");
         assertEquals("🎧می‌خوانم!", lyrics.lines.get(0).text);

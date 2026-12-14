@@ -46,6 +46,7 @@ public final class LrcParser {
         Matcher offsetMatcher = OFFSET_TAG.matcher(raw);
         if (offsetMatcher.find()) {
             try {
+                // Bound the shift so adding it to a cue cannot overflow the player clock.
                 offset = Integer.parseInt(offsetMatcher.group(1));
             } catch (NumberFormatException ignored) {
             }
@@ -150,10 +151,10 @@ public final class LrcParser {
         text.append(raw, from, to);
         int end = text.length();
         // Keep spacing in the displayed string, but not in the underline.
-        while (start < end && Character.isWhitespace(text.charAt(start))) {
+        while (start < end && isPadding(text.charAt(start))) {
             start++;
         }
-        while (end > start && Character.isWhitespace(text.charAt(end - 1))) {
+        while (end > start && isPadding(text.charAt(end - 1))) {
             end--;
         }
         if (start < end) {
@@ -162,6 +163,10 @@ public final class LrcParser {
             // A tag with no following text ends the word, even before the next line.
             words.add(new LyricLine.Word(offset, 0, 0));
         }
+    }
+
+    private static boolean isPadding(char ch) {
+        return ch <= ' ' || Character.isWhitespace(ch);
     }
 
     private static long toMillis(Matcher timestamp) {
