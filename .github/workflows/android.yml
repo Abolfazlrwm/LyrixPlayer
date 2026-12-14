@@ -37,7 +37,8 @@ jobs:
               track.setframerate(16000)
               track.writeframes(bytes(12 * 16000 * 2))
           PY
-          ./gradlew :app:assembleDebug :app:assembleDebugAndroidTest
+          ./gradlew :app:testDebugUnitTest :app:assembleDebug :app:assembleDebugAndroidTest
+          head -n 2 app/build/test-results/testDebugUnitTest/*.xml
       - name: Allow this hosted runner to use the emulator
         run: sudo setfacl -m "u:$(id -un):rw" /dev/kvm
       - name: Run the app on Android 14
@@ -52,15 +53,21 @@ jobs:
             adb shell cmd uimode night yes
             adb install app/build/outputs/apk/debug/app-debug.apk
             adb install app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
-            adb shell am instrument -w -e class com.ahmadrezagh671.lyrixplayer.WordSyncPlaybackTest com.ahmadrezagh671.lyrixplayer.test/androidx.test.runner.AndroidJUnitRunner | tee verification.txt
-            mkdir -p frames
-            adb pull /sdcard/Android/data/com.ahmadrezagh671.lyrixplayer/files/. frames/ || true
+            mkdir -p frames/dark frames/light
+            adb shell am instrument -w com.ahmadrezagh671.lyrixplayer.test/androidx.test.runner.AndroidJUnitRunner | tee verification.txt
+            adb pull /sdcard/Android/data/com.ahmadrezagh671.lyrixplayer/files/. frames/dark/ || true
             grep -F 'OK (' verification.txt
+            adb shell pm clear com.ahmadrezagh671.lyrixplayer
+            adb shell cmd uimode night no
+            adb shell am instrument -w com.ahmadrezagh671.lyrixplayer.test/androidx.test.runner.AndroidJUnitRunner | tee light.txt
+            adb pull /sdcard/Android/data/com.ahmadrezagh671.lyrixplayer/files/. frames/light/ || true
+            grep -F 'OK (' light.txt
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
           name: player-check
           retention-days: 2
           path: |
-            frames/*.png
+            frames/**/*.png
             verification.txt
+            light.txt

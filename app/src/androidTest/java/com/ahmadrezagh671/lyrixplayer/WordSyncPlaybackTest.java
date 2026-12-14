@@ -8,7 +8,11 @@ import android.net.Uri;
 import android.os.SystemClock;
 import android.text.Spanned;
 import android.text.style.ForegroundColorSpan;
-import android.text.style.UnderlineSpan;
+import android.text.Layout;
+import android.view.InputDevice;
+import android.view.MotionEvent;
+import android.view.View;
+import android.view.ViewConfiguration;
 import android.widget.TextView;
 
 import androidx.media3.common.MediaItem;
@@ -31,6 +35,7 @@ import java.io.File;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.util.Locale;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
@@ -81,16 +86,83 @@ public class WordSyncPlaybackTest {
                     continue;
                 }
                 Spanned text = (Spanned) row.getText();
-                for (UnderlineSpan span : text.getSpans(0, text.length(), UnderlineSpan.class)) {
+                for (ForegroundColorSpan span : text.getSpans(0, text.length(), ForegroundColorSpan.class)) {
                     int start = text.getSpanStart(span);
                     int end = text.getSpanEnd(span);
-                    assertEquals(1, text.getSpans(start, end, ForegroundColorSpan.class).length);
                     assertNull("Only one highlighted word", found.get());
                     found.set(text.toString().substring(start, end));
                 }
             }
         });
         return found.get();
+    }
+
+    private void touch(ActivityScenario<PlayerActivity> scenario, int position, String word, boolean hold) {
+        float[] screen = new float[2];
+        scenario.onActivity(activity -> {
+            RecyclerView list = activity.findViewById(R.id.rvLyrics);
+            RecyclerView.ViewHolder holder = list.findViewHolderForAdapterPosition(position);
+            assertNotNull(holder);
+            TextView text = holder.itemView.findViewById(R.id.tvLine);
+            int[] location = new int[2];
+            text.getLocationOnScreen(location);
+            int start = text.getText().toString().indexOf(word);
+            assertTrue(start >= 0);
+            Layout layout = text.getLayout();
+            int row = layout.getLineForOffset(start);
+            screen[0] = location[0] + text.getTotalPaddingLeft() +
+                    (layout.getPrimaryHorizontal(start) + layout.getPrimaryHorizontal(start + word.length())) / 2;
+            screen[1] = location[1] + text.getTotalPaddingTop() +
+                    (layout.getLineTop(row) + layout.getLineBottom(row)) / 2f;
+        });
+        long now = SystemClock.uptimeMillis();
+        pointer(now, MotionEvent.ACTION_DOWN, screen);
+        SystemClock.sleep(hold ? ViewConfiguration.getLongPressTimeout() + 220 : 70);
+        pointer(now, MotionEvent.ACTION_UP, screen);
+        SystemClock.sleep(600);
+    }
+
+    private void pointer(long now, int action, float[] screen) {
+        MotionEvent event = MotionEvent.obtain(now, SystemClock.uptimeMillis(), action, screen[0], screen[1], 0);
+        event.setSource(InputDevice.SOURCE_TOUCHSCREEN);
+        try {
+            instrumentation.sendPointerSync(event);
+        } finally {
+            event.recycle();
+        }
+    }
+
+    private void assertPosition(ActivityScenario<PlayerActivity> scenario, long target) {
+        scenario.onActivity(activity -> {
+            Player player = PlaybackConnection.get(activity).getPlayer();
+            assertFalse(player.isPlaying());
+            assertEquals(target, player.getCurrentPosition(), 20);
+        });
+    }
+
+    private void assertLoop(ActivityScenario<PlayerActivity> scenario, boolean active) {
+        scenario.onActivity(activity -> {
+            TextView toggle = activity.findViewById(R.id.btnLoopLine);
+            assertEquals(activity.getString(active ? R.string.lyrics_loop_done : R.string.lyrics_loop_line),
+                    toggle.getText().toString());
+        });
+    }
+
+    private void filmLoop() throws IOException {
+        long start = SystemClock.elapsedRealtime();
+        while (SystemClock.elapsedRealtime() - start < 4800L) {
+            long time = SystemClock.elapsedRealtime() - start;
+            Bitmap screenshot = instrumentation.getUiAutomation().takeScreenshot();
+            assertNotNull(screenshot);
+            Bitmap small = Bitmap.createScaledBitmap(screenshot, 450, 950, true);
+            File frame = new File(context.getExternalFilesDir(null), String.format(Locale.US, "loop-%05d.png", time));
+            try (FileOutputStream output = new FileOutputStream(frame)) {
+                small.compress(Bitmap.CompressFormat.PNG, 100, output);
+            }
+            screenshot.recycle();
+            small.recycle();
+            SystemClock.sleep(50);
+        }
     }
 
     private void seek(ActivityScenario<PlayerActivity> scenario, long position) {
@@ -130,35 +202,68 @@ public class WordSyncPlaybackTest {
             SystemClock.sleep(2400);
             capture("persian");
             assertEquals("دو", currentWord(scenario));
+            touch(scenario, 1, "یک", false);
+            capture("first");
+            assertPosition(scenario, 2000L);
+            assertEquals("یک", currentWord(scenario));
+            touch(scenario, 1, "سه", false);
+            assertPosition(scenario, 3000L);
+            assertEquals("سه", currentWord(scenario));
+            touch(scenario, 2, "sky", false);
+            capture("tapped");
+            assertPosition(scenario, 5500L);
+            assertEquals("sky", currentWord(scenario));
+            touch(scenario, 2, "Light", true);
+            capture("holding");
+            assertLoop(scenario, true);
+            assertPosition(scenario, 4000L);
+            assertEquals("Light", currentWord(scenario));
+            scenario.onActivity(activity -> {
+                Player player = PlaybackConnection.get(activity).getPlayer();
+                player.setRepeatMode(Player.REPEAT_MODE_ALL);
+                player.play();
+            });
+            filmLoop();
+            capture("playing");
+            scenario.onActivity(activity -> {
+                Player player = PlaybackConnection.get(activity).getPlayer();
+                player.pause();
+                TextView label = activity.findViewById(R.id.tvPracticeAction);
+                String message = label.getText().toString();
+                assertTrue(message, message.contains("Pass 2") || message.contains("Pass 3"));
+                assertEquals(Player.REPEAT_MODE_ALL, player.getRepeatMode());
+                assertEquals(1, player.getMediaItemCount());
+                assertTrue(player.getCurrentPosition() >= 4000 && player.getCurrentPosition() < 6000);
+                player.setRepeatMode(Player.REPEAT_MODE_OFF);
+            });
+            assertLoop(scenario, true);
             seek(scenario, 9650L);
+            assertLoop(scenario, false);
             capture("chorus");
             assertEquals("sky", currentWord(scenario));
+            scenario.onActivity(activity -> activity.findViewById(R.id.btnLoopLine).performClick());
+            SystemClock.sleep(400);
+            assertLoop(scenario, true);
+            assertPosition(scenario, 8000L);
+            scenario.onActivity(activity -> activity.findViewById(R.id.btnLoopLine).performClick());
+            assertLoop(scenario, false);
             seek(scenario, 6700L);
             assertNull(currentWord(scenario));
             seek(scenario, 1650L);
             assertNull(currentWord(scenario));
             seek(scenario, 4100L);
-            capture("english");
-            assertEquals("Light", currentWord(scenario));
-            scenario.onActivity(activity -> PlaybackConnection.get(activity).getPlayer().play());
-            long timeout = SystemClock.elapsedRealtime() + 5000;
-            boolean advanced = false;
-            while (SystemClock.elapsedRealtime() < timeout) {
-                SystemClock.sleep(60);
-                if ("up".equals(currentWord(scenario)) || "the".equals(currentWord(scenario))) {
-                    advanced = true;
-                    break;
-                }
-            }
-            assertTrue("Word advanced without seek", advanced);
-            scenario.onActivity(activity -> PlaybackConnection.get(activity).getPlayer().pause());
-            seek(scenario, 5700L);
-            capture("final-word");
-            assertEquals("sky", currentWord(scenario));
+            scenario.onActivity(activity -> activity.findViewById(R.id.btnLoopLine).performClick());
+            SystemClock.sleep(400);
+            assertLoop(scenario, true);
             scenario.onActivity(activity -> activity.findViewById(R.id.ibLyrics).performClick());
+            scenario.onActivity(activity -> {
+                View bar = activity.findViewById(R.id.lyricPractice);
+                assertEquals(View.GONE, bar.getVisibility());
+            });
             seek(scenario, 750L);
             scenario.onActivity(activity -> activity.findViewById(R.id.ibLyrics).performClick());
-            SystemClock.sleep(1200);
+            SystemClock.sleep(1000);
+            assertLoop(scenario, false);
             assertEquals("two", currentWord(scenario));
         }
     }

@@ -1,29 +1,25 @@
 package com.ahmadrezagh671.lyrixplayer.adapters;
 
-import android.text.Spannable;
-import android.text.style.ForegroundColorSpan;
-import android.text.style.UnderlineSpan;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
-import android.widget.TextView;
 
 import androidx.annotation.NonNull;
-import androidx.annotation.Nullable;
 import androidx.recyclerview.widget.RecyclerView;
 
 import com.ahmadrezagh671.lyrixplayer.R;
 import com.ahmadrezagh671.lyrixplayer.lyrics.LyricLine;
+import com.ahmadrezagh671.lyrixplayer.lyrics.LyricTextView;
 import com.ahmadrezagh671.lyrixplayer.lyrics.Lyrics;
-import com.google.android.material.color.MaterialColors;
 
 import java.util.ArrayList;
 import java.util.List;
 
 public class LyricsAdapter extends RecyclerView.Adapter<LyricsAdapter.LineViewHolder> {
 
-    public interface OnLineClickListener {
-        void onLineClick(LyricLine line);
+    public interface Listener {
+        void onSeek(int index, int word);
+        void onLoop(int index);
     }
 
     private static final Object PAYLOAD_HIGHLIGHT = new Object();
@@ -35,9 +31,9 @@ public class LyricsAdapter extends RecyclerView.Adapter<LyricsAdapter.LineViewHo
     private boolean synced;
     private int activeIndex = -1;
     private LyricLine.Word activeWord;
-    private final OnLineClickListener listener;
+    private final Listener listener;
 
-    public LyricsAdapter(OnLineClickListener listener) {
+    public LyricsAdapter(Listener listener) {
         this.listener = listener;
     }
 
@@ -81,23 +77,27 @@ public class LyricsAdapter extends RecyclerView.Adapter<LyricsAdapter.LineViewHo
     public void onBindViewHolder(@NonNull LineViewHolder holder, int position) {
         LyricLine line = lines.get(position);
 
-        String text = line.text;
-        if (text.isEmpty() && synced) {
-            text = "\u266A"; // instrumental gap
-        }
-        holder.textLine.setText(text, line.hasWordTiming()
-                ? TextView.BufferType.SPANNABLE : TextView.BufferType.NORMAL);
-        holder.showWord(position == activeIndex ? activeWord : null);
+        holder.textLine.bind(line);
+        holder.textLine.showWord(position == activeIndex ? activeWord : null);
 
         holder.itemView.animate().cancel();
         holder.itemView.setAlpha(targetAlpha(position));
 
-        if (synced) {
-            holder.itemView.setOnClickListener(v -> listener.onLineClick(line));
-        } else {
-            holder.itemView.setOnClickListener(null);
-            holder.itemView.setClickable(false);
-        }
+        holder.itemView.setOnClickListener(synced ? v -> {
+            int index = holder.getBindingAdapterPosition();
+            if (index != RecyclerView.NO_POSITION) {
+                listener.onSeek(index, holder.textLine.touchedWordIndex());
+            }
+        } : null);
+        holder.itemView.setOnLongClickListener(synced ? v -> {
+            int index = holder.getBindingAdapterPosition();
+            if (index != RecyclerView.NO_POSITION) {
+                listener.onLoop(index);
+            }
+            return true;
+        } : null);
+        holder.itemView.setClickable(synced);
+        holder.itemView.setLongClickable(synced);
     }
 
     @Override
@@ -107,7 +107,7 @@ public class LyricsAdapter extends RecyclerView.Adapter<LyricsAdapter.LineViewHo
             onBindViewHolder(holder, position);
             return;
         }
-        holder.showWord(position == activeIndex ? activeWord : null);
+        holder.textLine.showWord(position == activeIndex ? activeWord : null);
         if (payloads.contains(PAYLOAD_HIGHLIGHT)) {
             holder.itemView.animate().alpha(targetAlpha(position)).setDuration(250).start();
         }
@@ -126,30 +126,11 @@ public class LyricsAdapter extends RecyclerView.Adapter<LyricsAdapter.LineViewHo
     }
 
     static class LineViewHolder extends RecyclerView.ViewHolder {
-        final TextView textLine;
-        private final ForegroundColorSpan accent;
-        private final UnderlineSpan underline = new UnderlineSpan();
+        final LyricTextView textLine;
 
         LineViewHolder(@NonNull View itemView) {
             super(itemView);
             textLine = itemView.findViewById(R.id.tvLine);
-            accent = new ForegroundColorSpan(MaterialColors.getColor(
-                    itemView, androidx.appcompat.R.attr.colorPrimary));
-        }
-
-        /** Move the same two spans without replacing text or restarting the line fade. */
-        void showWord(@Nullable LyricLine.Word word) {
-            if (!(textLine.getText() instanceof Spannable)) {
-                return;
-            }
-            Spannable text = (Spannable) textLine.getText();
-            if (word == null) {
-                text.removeSpan(accent);
-                text.removeSpan(underline);
-            } else {
-                text.setSpan(accent, word.start, word.end, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE);
-                text.setSpan(underline, word.start, word.end, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE);
-            }
         }
     }
 }
