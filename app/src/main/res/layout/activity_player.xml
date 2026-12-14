@@ -34,6 +34,7 @@
 
         <!-- as wide as the buttons on the right, so the title stays centered -->
         <Space
+            android:id="@+id/spacePlayerTitle"
             android:layout_width="96dp"
             android:layout_height="48dp" />
 
@@ -184,6 +185,8 @@
         app:layout_constraintBottom_toBottomOf="parent"
         app:layout_constraintEnd_toEndOf="parent"
         app:layout_constraintStart_toStartOf="parent">
+
+        <include layout="@layout/view_lyric_practice" />
 
         <TextView
             android:id="@+id/tvTitle"

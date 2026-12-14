@@ -9,6 +9,14 @@
     <string name="unknown_title">Unknown title</string>
     <string name="unknown_artist">Unknown artist</string>
     <string name="unknown_album">Unknown album</string>
+    <string name="lyrics_tap_word">Tap a word to seek</string>
+    <string name="lyrics_tap_line">Tap a line to seek</string>
+    <string name="lyrics_loop_line">Loop line</string>
+    <string name="lyrics_loop_done">Done</string>
+    <string name="lyrics_loop_pass">Line loop · Pass %1$d</string>
+    <string name="lyrics_loop_range">%1$s – %2$s</string>
+    <string name="lyrics_loop_unavailable">No loop for this line</string>
+    <string name="lyrics_line_hint">Hold a line to loop</string>
     <string name="lyrics_source_format">Lyrics · %1$s</string>
     <string name="lyrics_source_lrclib">LRCLIB</string>
     <string name="lyrics_source_lyricsovh">lyrics.ovh</string>

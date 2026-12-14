@@ -6,8 +6,6 @@ import android.os.Bundle;
 import android.net.Uri;
 import android.os.Handler;
 import android.os.Looper;
-import android.os.SystemClock;
-import android.util.DisplayMetrics;
 import android.transition.Fade;
 import android.transition.TransitionManager;
 import android.view.View;
@@ -35,11 +33,9 @@ import androidx.media3.common.MediaItem;
 import androidx.media3.common.MediaMetadata;
 import androidx.media3.common.PlaybackException;
 import androidx.media3.common.Player;
-import androidx.recyclerview.widget.LinearLayoutManager;
-import androidx.recyclerview.widget.LinearSmoothScroller;
 import androidx.recyclerview.widget.RecyclerView;
 
-import com.ahmadrezagh671.lyrixplayer.adapters.LyricsAdapter;
+import com.ahmadrezagh671.lyrixplayer.lyrics.LyricsPanel;
 import com.ahmadrezagh671.lyrixplayer.lyrics.Lyrics;
 import com.ahmadrezagh671.lyrixplayer.lyrics.LyricsQuery;
 import com.ahmadrezagh671.lyrixplayer.lyrics.LyricsRepository;
@@ -65,8 +61,6 @@ public class PlayerActivity extends AppCompatActivity {
     public static final String EXTRA_SHOW_LYRICS = "show_lyrics";
     private static final String STATE_LYRICS_VISIBLE = "lyrics_visible";
     private static final long PROGRESS_INTERVAL_MS = 250;
-    /** After the user scrolls the lyrics by hand, don't auto-scroll for this long. */
-    private static final long USER_SCROLL_PAUSE_MS = 3000;
 
     private static final int LYRICS_LOADING = 0;
     private static final int LYRICS_CONTENT = 1;
@@ -102,13 +96,10 @@ public class PlayerActivity extends AppCompatActivity {
 
     private LyricsRepository lyricsRepository;
     private SongDeleter songDeleter;
-    private LyricsAdapter lyricsAdapter;
-    private LinearLayoutManager lyricsLayoutManager;
+    private LyricsPanel lyricsPanel;
     private ActivityResultLauncher<String[]> importLyricsLauncher;
     private Lyrics lyrics;
     private String lyricsRequestedFor;
-    private int activeLine = -1;
-    private long lastUserScrollMs;
 
     /**
      * How long to wait for the saved queue to come back when this screen is opened while the
@@ -123,7 +114,6 @@ public class PlayerActivity extends AppCompatActivity {
             leave();
         }
     };
-    private final Runnable lyricsTick = () -> syncLyricsPosition(false);
     private final Runnable progressTick = new Runnable() {
         @Override
         public void run() {
@@ -155,7 +145,7 @@ public class PlayerActivity extends AppCompatActivity {
             }
             if (seek || events.containsAny(Player.EVENT_IS_PLAYING_CHANGED,
                     Player.EVENT_PLAYBACK_PARAMETERS_CHANGED, Player.EVENT_MEDIA_ITEM_TRANSITION)) {
-                syncLyricsPosition(seek);
+                lyricsPanel.sync(seek);
             }
             if (events.contains(Player.EVENT_SHUFFLE_MODE_ENABLED_CHANGED)
                     || events.contains(Player.EVENT_REPEAT_MODE_CHANGED)) {
@@ -204,7 +194,7 @@ public class PlayerActivity extends AppCompatActivity {
         songDeleter.restoreState(savedInstanceState);
 
         findViews();
-        initLyricsList();
+        lyricsPanel = new LyricsPanel(rvLyrics, findViewById(R.id.lyricPractice));
         initClicks();
 
         boolean showLyrics = savedInstanceState != null
@@ -313,6 +303,7 @@ public class PlayerActivity extends AppCompatActivity {
             @Override
             public void onStartTrackingTouch(SeekBar bar) {
                 userSeeking = true;
+                lyricsPanel.stopLoop();
             }
 
             @Override
@@ -347,7 +338,7 @@ public class PlayerActivity extends AppCompatActivity {
     protected void onStop() {
         started = false;
         handler.removeCallbacks(progressTick);
-        handler.removeCallbacks(lyricsTick);
+        lyricsPanel.setPlayer(null);
         handler.removeCallbacks(leaveIfStillEmpty);
         if (boundPlayer != null) {
             boundPlayer.removeListener(playerListener);
@@ -368,7 +359,7 @@ public class PlayerActivity extends AppCompatActivity {
         bindItem(player);
         bindPlayState(player);
         bindModes(player);
-        syncLyricsPosition(true);
+        updateLyricsPanel();
     }
 
     private void bindItem(Player player) {
@@ -404,8 +395,7 @@ public class PlayerActivity extends AppCompatActivity {
             // new song: forget the old lyrics, load the new ones if the panel is open
             lyrics = null;
             lyricsRequestedFor = null;
-            activeLine = -1;
-            updateTopTitle();
+            updateLyricsPanel();
             loadLyricsIfNeeded(false);
         }
 
@@ -466,20 +456,21 @@ public class PlayerActivity extends AppCompatActivity {
         }
         layoutLyrics.setVisibility(visible ? View.VISIBLE : View.GONE);
         ibLyricsSource.setVisibility(visible ? View.VISIBLE : View.INVISIBLE);
+        findViewById(R.id.spacePlayerTitle).setVisibility(visible ? View.GONE : View.VISIBLE);
         ivArtwork.setVisibility(visible ? View.INVISIBLE : View.VISIBLE);
 
-        updateTopTitle();
+        updateLyricsPanel();
 
         // lyrics are only downloaded when the panel is actually opened
         loadLyricsIfNeeded(false);
-        syncLyricsPosition(true);
     }
 
     /**
      * Top bar text: where the lyrics on screen come from (LRCLIB, lyrics.ovh, music file, imported file).
      * Whenever no lyrics are showing (panel closed, loading, not found) it shows the app name.
      */
-    private void updateTopTitle() {
+    private void updateLyricsPanel() {
+        lyricsPanel.setPlayer(lyricsVisible && lyrics != null ? boundPlayer : null);
         if (lyricsVisible && lyrics != null) {
             tvTopTitle.setText(getString(R.string.lyrics_source_format,
                     LyricsSource.label(this, lyrics.source)));
@@ -488,42 +479,7 @@ public class PlayerActivity extends AppCompatActivity {
         }
     }
 
-    private void initLyricsList() {
-        lyricsLayoutManager = new LinearLayoutManager(this);
-        rvLyrics.setLayoutManager(lyricsLayoutManager);
-        rvLyrics.setItemAnimator(null);
-
-        lyricsAdapter = new LyricsAdapter(line -> {
-            if (boundPlayer != null && line.timeMs >= 0) {
-                lastUserScrollMs = 0;
-                boundPlayer.seekTo(line.timeMs);
-            }
-        });
-        rvLyrics.setAdapter(lyricsAdapter);
-
-        // half-screen padding at top and bottom so the first / last line can sit in the center
-        rvLyrics.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> {
-            int half = (b - t) / 2;
-            if (rvLyrics.getPaddingTop() != half) {
-                rvLyrics.setPadding(0, half, 0, half);
-            }
-        });
-
-        // if the user scrolls by hand, leave them alone for a few seconds
-        rvLyrics.addOnScrollListener(new RecyclerView.OnScrollListener() {
-            @Override
-            public void onScrollStateChanged(@NonNull RecyclerView recyclerView, int newState) {
-                if (newState == RecyclerView.SCROLL_STATE_DRAGGING) {
-                    lastUserScrollMs = SystemClock.uptimeMillis();
-                }
-            }
-        });
-    }
-
     private void showLyricsState(int state) {
-        if (state != LYRICS_CONTENT) {
-            handler.removeCallbacks(lyricsTick);
-        }
         progressLyrics.setVisibility(state == LYRICS_LOADING ? View.VISIBLE : View.GONE);
         rvLyrics.setVisibility(state == LYRICS_CONTENT ? View.VISIBLE : View.GONE);
         layoutLyricsMessage.setVisibility(state == LYRICS_MESSAGE ? View.VISIBLE : View.GONE);
@@ -540,8 +496,7 @@ public class PlayerActivity extends AppCompatActivity {
         }
         lyricsRequestedFor = mediaId;
         lyrics = null;
-        activeLine = -1;
-        updateTopTitle();
+        updateLyricsPanel();
         showLyricsState(LYRICS_LOADING);
 
         lyricsRepository.load(mediaId, buildLyricsQuery(shownItem), (result, networkError) -> {
@@ -561,17 +516,14 @@ public class PlayerActivity extends AppCompatActivity {
                     : R.string.lyrics_not_found);
             btnRetryLyrics.setVisibility(networkError ? View.VISIBLE : View.GONE);
             showLyricsState(LYRICS_MESSAGE);
-            updateTopTitle();
+            updateLyricsPanel();
             return;
         }
 
         lyrics = result;
-        activeLine = -1;
-        lyricsAdapter.setLyrics(result);
-        lyricsLayoutManager.scrollToPositionWithOffset(0, 0);
+        lyricsPanel.setLyrics(result);
         showLyricsState(LYRICS_CONTENT);
-        updateTopTitle();
-        rvLyrics.post(() -> syncLyricsPosition(true));
+        updateLyricsPanel();
     }
 
     private void onLyricsFilePicked(@Nullable Uri uri) {
@@ -582,7 +534,7 @@ public class PlayerActivity extends AppCompatActivity {
         Lyrics previous = lyrics; // kept on screen if the file turns out to be unusable
         lyricsRequestedFor = mediaId;
         lyrics = null;
-        updateTopTitle();
+        updateLyricsPanel();
         showLyricsState(LYRICS_LOADING);
 
         lyricsRepository.importFile(mediaId, buildLyricsQuery(shownItem), uri, (result, networkError) -> {
@@ -605,10 +557,8 @@ public class PlayerActivity extends AppCompatActivity {
             return;
         }
         lyrics = previous;
-        activeLine = -1;
         showLyricsState(LYRICS_CONTENT);
-        updateTopTitle();
-        rvLyrics.post(() -> syncLyricsPosition(true));
+        updateLyricsPanel();
     }
 
     // Change where the lyrics of THIS song come from
@@ -746,7 +696,7 @@ public class PlayerActivity extends AppCompatActivity {
         Lyrics previous = lyrics; // kept on screen if the chosen source has nothing
         lyricsRequestedFor = mediaId;
         lyrics = null;
-        updateTopTitle();
+        updateLyricsPanel();
         showLyricsState(LYRICS_LOADING);
 
         lyricsRepository.loadFromSource(mediaId, choice, buildLyricsQuery(shownItem),
@@ -768,62 +718,5 @@ public class PlayerActivity extends AppCompatActivity {
 
                     restorePreviousLyrics(previous, networkError);
                 });
-    }
-
-    /** Follow cue boundaries independently of the slower seek bar refresh. */
-    private void syncLyricsPosition(boolean jump) {
-        handler.removeCallbacks(lyricsTick);
-        if (!lyricsVisible || lyrics == null || !lyrics.synced || boundPlayer == null) {
-            return;
-        }
-        long positionMs = boundPlayer.getCurrentPosition();
-        Lyrics.Highlight highlight = lyrics.highlightAt(positionMs);
-        lyricsAdapter.setHighlight(highlight);
-
-        if (boundPlayer.isPlaying() && highlight.nextChangeMs >= 0) {
-            // Read the player clock again at each boundary so late callbacks never accumulate drift.
-            double speed = boundPlayer.getPlaybackParameters().speed;
-            long delay = (long) Math.ceil((highlight.nextChangeMs - positionMs) / speed);
-            handler.postDelayed(lyricsTick, Math.max(16L, delay));
-        }
-
-        // A new word in the same line must not recenter the list.
-        int index = highlight.lineIndex;
-        if (index == activeLine && !jump) {
-            return;
-        }
-        activeLine = index;
-        if (index < 0) {
-            if (jump) {
-                lyricsLayoutManager.scrollToPositionWithOffset(0, 0);
-            }
-            return;
-        }
-        boolean userIsBrowsing =
-                SystemClock.uptimeMillis() - lastUserScrollMs < USER_SCROLL_PAUSE_MS;
-        if (jump) {
-            // first show / seek: place it right away, then fine-tune to the exact center
-            lyricsLayoutManager.scrollToPositionWithOffset(index, 0);
-            rvLyrics.post(() -> scrollLineToCenter(index));
-        } else if (!userIsBrowsing) {
-            scrollLineToCenter(index);
-        }
-    }
-
-    private void scrollLineToCenter(int position) {
-        LinearSmoothScroller scroller = new LinearSmoothScroller(this) {
-            @Override
-            public int calculateDtToFit(int viewStart, int viewEnd, int boxStart, int boxEnd,
-                                        int snapPreference) {
-                return (boxStart + (boxEnd - boxStart) / 2) - (viewStart + (viewEnd - viewStart) / 2);
-            }
-
-            @Override
-            protected float calculateSpeedPerPixel(DisplayMetrics displayMetrics) {
-                return 100f / displayMetrics.densityDpi;
-            }
-        };
-        scroller.setTargetPosition(position);
-        lyricsLayoutManager.startSmoothScroll(scroller);
     }
 }
