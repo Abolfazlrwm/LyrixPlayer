@@ -201,6 +201,10 @@ public class WordSyncPlaybackTest {
             }));
             SystemClock.sleep(2400);
             capture("persian");
+            scenario.onActivity(activity -> {
+                View toggle = activity.findViewById(R.id.btnLoopLine);
+                assertTrue("Loop line available before any input", toggle.isEnabled());
+            });
             assertEquals("دو", currentWord(scenario));
             touch(scenario, 1, "یک", false);
             capture("first");
@@ -251,6 +255,11 @@ public class WordSyncPlaybackTest {
             assertNull(currentWord(scenario));
             seek(scenario, 1650L);
             assertNull(currentWord(scenario));
+            seek(scenario, 10500L);
+            scenario.onActivity(activity -> {
+                View toggle = activity.findViewById(R.id.btnLoopLine);
+                assertFalse("Do not loop instrumental gaps", toggle.isEnabled());
+            });
             seek(scenario, 4100L);
             scenario.onActivity(activity -> activity.findViewById(R.id.btnLoopLine).performClick());
             SystemClock.sleep(400);

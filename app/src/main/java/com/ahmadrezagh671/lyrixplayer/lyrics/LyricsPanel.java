@@ -146,6 +146,7 @@ public final class LyricsPanel implements LyricsAdapter.Listener {
             return;
         }
         long now = player.getCurrentPosition();
+        boolean wasLooping = loop != null;
         if (loop != null && !loop.contains(now)) {
             if (!jump && player.isPlaying() && now >= loop.endMs && canSeek()) {
                 pass++;
@@ -168,7 +169,7 @@ public final class LyricsPanel implements LyricsAdapter.Listener {
 
         // A word change is only a payload update, not a request to scroll.
         boolean sameLine = activeLine == highlight.lineIndex;
-        if (!jump && sameLine) {
+        if (!jump && sameLine && wasLooping == (loop != null)) {
             return;
         }
         activeLine = highlight.lineIndex;
@@ -189,8 +190,15 @@ public final class LyricsPanel implements LyricsAdapter.Listener {
         }
     }
 
-    private void updateControls() {
-        Lyrics.Phrase phrase = loop != null ? loop : lyrics.phraseAt(activeLine, player.getDuration());
+    public void updateControls() {
+        if (player == null || lyrics == null || !lyrics.synced) {
+            return;
+        }
+        long duration = player.getDuration();
+        if (loop != null && (!canSeek() || (duration > 0 && loop.endMs >= duration))) {
+            loop = null;
+        }
+        Lyrics.Phrase phrase = loop != null ? loop : lyrics.phraseAt(activeLine, duration);
         if (loop != null) {
             action.setText(list.getContext().getString(R.string.lyrics_loop_pass, pass));
         } else {
