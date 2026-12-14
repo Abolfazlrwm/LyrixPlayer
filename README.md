@@ -2,7 +2,7 @@
 
 # Lyrix Player
 
-**A clean, lightweight Android music player with synchronized lyrics.**
+**A lightweight Android music player with line and word sync for local tracks.**
 
 ![Platform](https://img.shields.io/badge/platform-Android-3DDC84?logo=android&logoColor=white)
 ![Minimum SDK](https://img.shields.io/badge/minimum%20Android-7.0%20(API%2024)-brightgreen)
@@ -58,7 +58,7 @@ Lyrix Player is an Android music player focused on your local music library and 
 - **Search** — find tracks by title, artist, album, album artist, composer, genre, year, file name, or folder.
 - **Sorting** — organize tracks and folders by name, artist, album, duration, date added, year, or track number, in ascending or descending order.
 - **Lyrics support** — load lyrics embedded in audio files, retrieve lyrics online, or import `.lrc` files.
-- **Synchronized lyrics** — automatically follow the current line during playback when timed lyrics are available.
+- **Synchronized lyrics** — follow the current line, or the current word with Enhanced LRC. Tap a timed line to seek to it.
 - **Multiple lyrics sources** — use embedded lyrics, [LRCLIB](https://lrclib.net/), and [Lyrics.ovh](https://lyrics.ovh/), with a customizable source priority.
 - **Background playback** — keep music playing while using other apps, with playback controls in the notification.
 - **Playback controls** — play, pause, skip, shuffle, and repeat tracks or the full queue.
@@ -80,6 +80,20 @@ Lyrix Player checks lyrics sources according to the order configured in Settings
 | Imported `.lrc` file | Time-synced when timestamps are included | No |
 
 Lyrics lookup is optional. Local music playback and lyrics stored in your music files are available without an internet connection.
+
+### Try word sync
+
+Save the [10-second demo](app/src/test/resources/karaoke.lrc) as a raw file. Play a track, open
+**Lyrics → Change lyrics source → Import .lrc file**, then seek to the start. Use a track without
+lyrics you want to keep: importing replaces that track’s saved lyrics.
+
+```text
+[00:00.00]<00:00.00>One <00:00.50>two <00:01.00>three<00:01.50>
+```
+
+At 0.50 seconds, **two** is underlined in the theme accent. At 1.50 seconds the final tag clears
+the underline. The demo also includes a Persian line, a repeated line and a line without word tags.
+Ordinary LRC still follows the current line; plain text stays readable without timing.
 
 ## Built With
 
@@ -114,7 +128,7 @@ You need [Android Studio](https://developer.android.com/studio) and JDK 21 (Grad
 ```bash
 git clone https://github.com/ahmadrezagh671/lyrixplayer.git
 cd lyrixplayer
-./gradlew assembleDebug
+./gradlew :app:testDebugUnitTest :app:assembleDebug
 ```
 
 The debug APK is created in `app/build/outputs/apk/debug/`. You can also open the project in

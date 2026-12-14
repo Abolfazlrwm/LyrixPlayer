@@ -123,6 +123,7 @@ public class PlayerActivity extends AppCompatActivity {
             leave();
         }
     };
+    private final Runnable lyricsTick = () -> syncLyricsPosition(false);
     private final Runnable progressTick = new Runnable() {
         @Override
         public void run() {
@@ -147,6 +148,14 @@ public class PlayerActivity extends AppCompatActivity {
                     Player.EVENT_PLAY_WHEN_READY_CHANGED,
                     Player.EVENT_PLAYBACK_STATE_CHANGED)) {
                 bindPlayState(player);
+            }
+            boolean seek = events.contains(Player.EVENT_POSITION_DISCONTINUITY);
+            if (seek) {
+                updateProgress(); // The regular progress tick is stopped while paused.
+            }
+            if (seek || events.containsAny(Player.EVENT_IS_PLAYING_CHANGED,
+                    Player.EVENT_PLAYBACK_PARAMETERS_CHANGED, Player.EVENT_MEDIA_ITEM_TRANSITION)) {
+                syncLyricsPosition(seek);
             }
             if (events.contains(Player.EVENT_SHUFFLE_MODE_ENABLED_CHANGED)
                     || events.contains(Player.EVENT_REPEAT_MODE_CHANGED)) {
@@ -338,6 +347,7 @@ public class PlayerActivity extends AppCompatActivity {
     protected void onStop() {
         started = false;
         handler.removeCallbacks(progressTick);
+        handler.removeCallbacks(lyricsTick);
         handler.removeCallbacks(leaveIfStillEmpty);
         if (boundPlayer != null) {
             boundPlayer.removeListener(playerListener);
@@ -358,6 +368,7 @@ public class PlayerActivity extends AppCompatActivity {
         bindItem(player);
         bindPlayState(player);
         bindModes(player);
+        syncLyricsPosition(true);
     }
 
     private void bindItem(Player player) {
@@ -441,7 +452,6 @@ public class PlayerActivity extends AppCompatActivity {
             seekBar.setProgress((int) position);
             tvCurrentTime.setText(PlayerUtils.formatTime(position));
         }
-        syncLyricsPosition(false);
     }
 
     /** Toggles between the artwork and the lyrics panel. */
@@ -462,6 +472,7 @@ public class PlayerActivity extends AppCompatActivity {
 
         // lyrics are only downloaded when the panel is actually opened
         loadLyricsIfNeeded(false);
+        syncLyricsPosition(true);
     }
 
     /**
@@ -510,6 +521,9 @@ public class PlayerActivity extends AppCompatActivity {
     }
 
     private void showLyricsState(int state) {
+        if (state != LYRICS_CONTENT) {
+            handler.removeCallbacks(lyricsTick);
+        }
         progressLyrics.setVisibility(state == LYRICS_LOADING ? View.VISIBLE : View.GONE);
         rvLyrics.setVisibility(state == LYRICS_CONTENT ? View.VISIBLE : View.GONE);
         layoutLyricsMessage.setVisibility(state == LYRICS_MESSAGE ? View.VISIBLE : View.GONE);
@@ -756,19 +770,33 @@ public class PlayerActivity extends AppCompatActivity {
                 });
     }
 
-    /** Highlights the line for the current position and keeps it centered. */
+    /** Follow cue boundaries independently of the slower seek bar refresh. */
     private void syncLyricsPosition(boolean jump) {
-        if (lyrics == null || !lyrics.synced || boundPlayer == null) {
+        handler.removeCallbacks(lyricsTick);
+        if (!lyricsVisible || lyrics == null || !lyrics.synced || boundPlayer == null) {
             return;
         }
-        int index = lyrics.indexAt(boundPlayer.getCurrentPosition());
+        long positionMs = boundPlayer.getCurrentPosition();
+        Lyrics.Highlight highlight = lyrics.highlightAt(positionMs);
+        lyricsAdapter.setHighlight(highlight);
+
+        if (boundPlayer.isPlaying() && highlight.nextChangeMs >= 0) {
+            // Read the player clock again at each boundary so late callbacks never accumulate drift.
+            double speed = boundPlayer.getPlaybackParameters().speed;
+            long delay = (long) Math.ceil((highlight.nextChangeMs - positionMs) / speed);
+            handler.postDelayed(lyricsTick, Math.max(16L, delay));
+        }
+
+        // A new word in the same line must not recenter the list.
+        int index = highlight.lineIndex;
         if (index == activeLine && !jump) {
             return;
         }
         activeLine = index;
-        lyricsAdapter.setActiveIndex(index);
-
-        if (index < 0 || !lyricsVisible) {
+        if (index < 0) {
+            if (jump) {
+                lyricsLayoutManager.scrollToPositionWithOffset(0, 0);
+            }
             return;
         }
         boolean userIsBrowsing =
