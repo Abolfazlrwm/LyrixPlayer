@@ -2,7 +2,7 @@
 
 # Lyrix Player
 
-**A lightweight Android music player with line and word sync for local tracks.**
+**Play local music, jump to a word, and loop a line until you get it right.**
 
 ![Platform](https://img.shields.io/badge/platform-Android-3DDC84?logo=android&logoColor=white)
 ![Minimum SDK](https://img.shields.io/badge/minimum%20Android-7.0%20(API%2024)-brightgreen)
@@ -40,9 +40,9 @@ Lyrix Player is an Android music player focused on your local music library and 
         <b>Settings</b>
       </td>
       <td align="center">
-        <img src="screenshots/lyrics.png" alt="Synchronized lyrics" width="230" />
+        <img src="screenshots/lyric-practice.gif" alt="A phrase playing twice in the Android player" width="230" />
         <br />
-        <b>Lyrics</b>
+        <b>Line practice</b>
       </td>
     </tr>
   </table>
@@ -58,7 +58,8 @@ Lyrix Player is an Android music player focused on your local music library and 
 - **Search** — find tracks by title, artist, album, album artist, composer, genre, year, file name, or folder.
 - **Sorting** — organize tracks and folders by name, artist, album, duration, date added, year, or track number, in ascending or descending order.
 - **Lyrics support** — load lyrics embedded in audio files, retrieve lyrics online, or import `.lrc` files.
-- **Synchronized lyrics** — follow the current line, or the current word with Enhanced LRC. Tap a timed line to seek to it.
+- **Synchronized lyrics** — tap a line or an individually timed word to seek, even while paused.
+- **[Line practice](#practice-a-line)** — repeat a phrase and count passes without changing queue repeat.
 - **Multiple lyrics sources** — use embedded lyrics, [LRCLIB](https://lrclib.net/), and [Lyrics.ovh](https://lyrics.ovh/), with a customizable source priority.
 - **Background playback** — keep music playing while using other apps, with playback controls in the notification.
 - **Playback controls** — play, pause, skip, shuffle, and repeat tracks or the full queue.
@@ -81,23 +82,31 @@ Lyrix Player checks lyrics sources according to the order configured in Settings
 
 Lyrics lookup is optional. Local music playback and lyrics stored in your music files are available without an internet connection.
 
-### Try word sync
+### Practice a line
 
-![The player underlines دو, then Light, then sky](screenshots/word-sync.png)
+![Persian and English word targets in the Android player](screenshots/word-sync.png)
 
-*The same sample at 2.65, 4.10 and 5.70 seconds on Android 14.*
+| Action | Result |
+| --- | --- |
+| Tap a highlighted or inactive timed word | Seek to that word in this occurrence of the line. |
+| Tap a timed row outside a word | Seek to the start of the line. |
+| Hold a line or choose **Loop line** | Return to its start. Press play if paused. Each repeat increments the pass counter. |
+| Tap **Done**, scrub, or seek outside the phrase | Leave practice without changing the queue or repeat mode. |
 
-Save the [10-second demo](app/src/test/resources/karaoke.lrc) as a raw file. Play a track, open
-**Lyrics → Change lyrics source → Import .lrc file**, then seek to the start. Use a track without
-lyrics you want to keep: importing replaces that track’s saved lyrics.
+The loop ends at the next line or an earlier explicit end tag. Blank lines, phrases shorter
+than half a second and lines without a safe end are not looped. Closing the lyrics, changing
+tracks or leaving the player also ends practice.
+
+**Try the [English/Persian sample](app/src/test/resources/karaoke.lrc).** Save the raw file, pick a
+track longer than ten seconds and choose **Lyrics → Change lyrics source → Import .lrc file**.
+Importing replaces that track’s saved lyrics, so use a spare track.
 
 ```text
-[00:00.00]<00:00.00>One <00:00.50>two <00:01.00>three<00:01.50>
+[00:04.00][00:08.00]Light <00:04.50>up <00:05.00>the <00:05.50>sky<00:06.00>
 ```
 
-At 0.50 seconds, **two** is underlined in the theme accent. At 1.50 seconds the final tag clears
-the underline. The demo also includes a Persian line, a repeated line and a line without word tags.
-Ordinary LRC still follows the current line; plain text stays readable without timing.
+Tap **sky** on the first occurrence to jump to 5.50 seconds, or on the second to jump to
+9.50 seconds. Ordinary LRC still follows lines. Plain lyrics need no timing information.
 
 ## Built With
 
@@ -127,7 +136,7 @@ Ordinary LRC still follows the current line; plain text stays readable without t
 
 ## Build from source
 
-You need [Android Studio](https://developer.android.com/studio) and JDK 21 (Gradle can download it automatically).
+Use [Android Studio](https://developer.android.com/studio), JDK 21 and Android SDK Platform 36.1.
 
 ```bash
 git clone https://github.com/ahmadrezagh671/lyrixplayer.git
@@ -137,6 +146,10 @@ cd lyrixplayer
 
 The debug APK is created in `app/build/outputs/apk/debug/`. You can also open the project in
 Android Studio and press **Run**.
+
+With a device or emulator attached, run `./gradlew :app:connectedDebugAndroidTest` to exercise
+real Android text layout, including Persian, wrapped lines and cancelled gestures. GitHub Actions
+runs the unit tests, builds the debug APK and checks the UI on Android 14.
 
 ## Known limitations
 
