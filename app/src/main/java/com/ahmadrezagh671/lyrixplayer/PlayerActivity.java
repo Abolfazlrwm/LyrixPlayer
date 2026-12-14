@@ -35,8 +35,8 @@ import androidx.media3.common.PlaybackException;
 import androidx.media3.common.Player;
 import androidx.recyclerview.widget.RecyclerView;
 
-import com.ahmadrezagh671.lyrixplayer.lyrics.LyricsPanel;
 import com.ahmadrezagh671.lyrixplayer.lyrics.Lyrics;
+import com.ahmadrezagh671.lyrixplayer.lyrics.LyricsPanel;
 import com.ahmadrezagh671.lyrixplayer.lyrics.LyricsQuery;
 import com.ahmadrezagh671.lyrixplayer.lyrics.LyricsRepository;
 import com.ahmadrezagh671.lyrixplayer.lyrics.LyricsSource;
@@ -146,6 +146,11 @@ public class PlayerActivity extends AppCompatActivity {
             if (seek || events.containsAny(Player.EVENT_IS_PLAYING_CHANGED,
                     Player.EVENT_PLAYBACK_PARAMETERS_CHANGED, Player.EVENT_MEDIA_ITEM_TRANSITION)) {
                 lyricsPanel.sync(seek);
+            }
+            // A controller can publish a seekable timeline after the first lyric is visible.
+            if (events.containsAny(Player.EVENT_AVAILABLE_COMMANDS_CHANGED,
+                    Player.EVENT_TIMELINE_CHANGED, Player.EVENT_PLAYBACK_STATE_CHANGED)) {
+                lyricsPanel.updateControls();
             }
             if (events.contains(Player.EVENT_SHUFFLE_MODE_ENABLED_CHANGED)
                     || events.contains(Player.EVENT_REPEAT_MODE_CHANGED)) {
