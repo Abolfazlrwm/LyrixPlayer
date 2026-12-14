@@ -27,6 +27,40 @@ public class Lyrics {
         return new Lyrics(lines, synced, source);
     }
 
+    /** What to show now and when the player should check again (-1 at the end). */
+    public static final class Highlight {
+        public final int lineIndex;
+        @Nullable public final LyricLine.Word word;
+        public final long nextChangeMs;
+
+        private Highlight(int lineIndex, @Nullable LyricLine.Word word, long nextChangeMs) {
+            this.lineIndex = lineIndex;
+            this.word = word;
+            this.nextChangeMs = nextChangeMs;
+        }
+    }
+
+    public Highlight highlightAt(long positionMs) {
+        int index = indexAt(positionMs);
+        long next = synced && index + 1 < lines.size() ? lines.get(index + 1).timeMs : Long.MAX_VALUE;
+        LyricLine.Word word = null;
+        if (index >= 0) {
+            LyricLine line = lines.get(index);
+            int upcoming = line.nextWordIndex(positionMs);
+            if (upcoming > 0) {
+                LyricLine.Word current = line.words.get(upcoming - 1);
+                if (current.start < current.end) {
+                    word = current;
+                }
+            }
+            if (upcoming < line.words.size()) {
+                // A new line takes precedence over any remaining tags in this one.
+                next = Math.min(next, line.wordTimeMs(upcoming));
+            }
+        }
+        return new Highlight(index, word, next == Long.MAX_VALUE ? -1 : next);
+    }
+
     /** Index of the line that should be highlighted at [positionMs], or -1 before the first line. */
     public int indexAt(long positionMs) {
         if (!synced || lines.isEmpty()) {
