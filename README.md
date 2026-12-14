@@ -83,6 +83,10 @@ Lyrics lookup is optional. Local music playback and lyrics stored in your music 
 
 ### Try word sync
 
+![The player underlines دو, then Light, then sky](screenshots/word-sync.png)
+
+*The same sample at 2.65, 4.10 and 5.70 seconds on Android 14.*
+
 Save the [10-second demo](app/src/test/resources/karaoke.lrc) as a raw file. Play a track, open
 **Lyrics → Change lyrics source → Import .lrc file**, then seek to the start. Use a track without
 lyrics you want to keep: importing replaces that track’s saved lyrics.
