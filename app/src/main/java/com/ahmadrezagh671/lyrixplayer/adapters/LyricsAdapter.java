@@ -3,13 +3,13 @@ package com.ahmadrezagh671.lyrixplayer.adapters;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
-import android.widget.TextView;
 
 import androidx.annotation.NonNull;
 import androidx.recyclerview.widget.RecyclerView;
 
 import com.ahmadrezagh671.lyrixplayer.R;
 import com.ahmadrezagh671.lyrixplayer.lyrics.LyricLine;
+import com.ahmadrezagh671.lyrixplayer.lyrics.LyricTextView;
 import com.ahmadrezagh671.lyrixplayer.lyrics.Lyrics;
 
 import java.util.ArrayList;
@@ -17,20 +17,23 @@ import java.util.List;
 
 public class LyricsAdapter extends RecyclerView.Adapter<LyricsAdapter.LineViewHolder> {
 
-    public interface OnLineClickListener {
-        void onLineClick(LyricLine line);
+    public interface Listener {
+        void onSeek(int index, int word);
+        void onLoop(int index);
     }
 
     private static final Object PAYLOAD_HIGHLIGHT = new Object();
+    private static final Object PAYLOAD_WORD = new Object();
     private static final float ALPHA_ACTIVE = 1f;
     private static final float ALPHA_INACTIVE = 0.35f;
 
     private List<LyricLine> lines = new ArrayList<>();
     private boolean synced;
     private int activeIndex = -1;
-    private final OnLineClickListener listener;
+    private LyricLine.Word activeWord;
+    private final Listener listener;
 
-    public LyricsAdapter(OnLineClickListener listener) {
+    public LyricsAdapter(Listener listener) {
         this.listener = listener;
     }
 
@@ -38,15 +41,22 @@ public class LyricsAdapter extends RecyclerView.Adapter<LyricsAdapter.LineViewHo
         lines = lyrics.lines;
         synced = lyrics.synced;
         activeIndex = -1;
+        activeWord = null;
         notifyDataSetChanged();
     }
 
-    public void setActiveIndex(int index) {
+    public void setHighlight(Lyrics.Highlight highlight) {
+        int index = highlight.lineIndex;
         if (index == activeIndex) {
+            if (index >= 0 && activeWord != highlight.word) {
+                activeWord = highlight.word;
+                notifyItemChanged(index, PAYLOAD_WORD);
+            }
             return;
         }
         int old = activeIndex;
         activeIndex = index;
+        activeWord = highlight.word;
         if (old >= 0) {
             notifyItemChanged(old, PAYLOAD_HIGHLIGHT);
         }
@@ -67,30 +77,39 @@ public class LyricsAdapter extends RecyclerView.Adapter<LyricsAdapter.LineViewHo
     public void onBindViewHolder(@NonNull LineViewHolder holder, int position) {
         LyricLine line = lines.get(position);
 
-        String text = line.text;
-        if (text.isEmpty() && synced) {
-            text = "\u266A"; // instrumental gap
-        }
-        holder.textLine.setText(text);
+        holder.textLine.bind(line);
+        holder.textLine.showWord(position == activeIndex ? activeWord : null);
 
         holder.itemView.animate().cancel();
         holder.itemView.setAlpha(targetAlpha(position));
 
-        if (synced) {
-            holder.itemView.setOnClickListener(v -> listener.onLineClick(line));
-        } else {
-            holder.itemView.setOnClickListener(null);
-            holder.itemView.setClickable(false);
-        }
+        holder.itemView.setOnClickListener(synced ? v -> {
+            int index = holder.getBindingAdapterPosition();
+            if (index != RecyclerView.NO_POSITION) {
+                listener.onSeek(index, holder.textLine.touchedWordIndex());
+            }
+        } : null);
+        holder.itemView.setOnLongClickListener(synced ? v -> {
+            int index = holder.getBindingAdapterPosition();
+            if (index != RecyclerView.NO_POSITION) {
+                listener.onLoop(index);
+            }
+            return true;
+        } : null);
+        holder.itemView.setClickable(synced);
+        holder.itemView.setLongClickable(synced);
     }
 
     @Override
     public void onBindViewHolder(@NonNull LineViewHolder holder, int position,
                                  @NonNull List<Object> payloads) {
+        if (payloads.isEmpty()) {
+            onBindViewHolder(holder, position);
+            return;
+        }
+        holder.textLine.showWord(position == activeIndex ? activeWord : null);
         if (payloads.contains(PAYLOAD_HIGHLIGHT)) {
             holder.itemView.animate().alpha(targetAlpha(position)).setDuration(250).start();
-        } else {
-            super.onBindViewHolder(holder, position, payloads);
         }
     }
 
@@ -107,7 +126,7 @@ public class LyricsAdapter extends RecyclerView.Adapter<LyricsAdapter.LineViewHo
     }
 
     static class LineViewHolder extends RecyclerView.ViewHolder {
-        final TextView textLine;
+        final LyricTextView textLine;
 
         LineViewHolder(@NonNull View itemView) {
             super(itemView);

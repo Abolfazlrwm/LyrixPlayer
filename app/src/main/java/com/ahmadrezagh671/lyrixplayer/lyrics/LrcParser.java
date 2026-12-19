@@ -16,21 +16,20 @@ import java.util.regex.Pattern;
  * [offset:+200]               <- optional global shift in ms
  * [00:12.50] First line
  * [00:15.00][01:30.00] Repeated line (several timestamps)
- * [00:20.10] <00:20.10>word <00:20.50>level (enhanced LRC: word tags are stripped)
+ * [00:20.10] <00:20.10>word <00:20.50>level (enhanced LRC: word timing)
  * </pre>
  * If the text has no timestamps at all it is returned as plain lyrics.
  */
 public final class LrcParser {
 
-    private static final Pattern TIME_TAG =
-            Pattern.compile("\\[(\\d{1,3}):(\\d{1,2})(?:[.:](\\d{1,3}))?]");
+    private static final String TIMESTAMP = "(\\d{1,3}):(\\d{1,2})(?:[.:](\\d{1,3}))?";
+    private static final Pattern TIME_TAG = Pattern.compile("\\[" + TIMESTAMP + "]");
+    private static final Pattern WORD_TAG = Pattern.compile("<" + TIMESTAMP + ">");
     private static final Pattern OFFSET_TAG =
             Pattern.compile("\\[offset:\\s*([+-]?\\d+)\\s*]", Pattern.CASE_INSENSITIVE);
     private static final Pattern METADATA_TAG = Pattern.compile(
             "^\\s*\\[(?:ar|ti|al|au|by|length|offset|re|ve|tool|la|lang|id|hash|sign|encoding)\\s*:[^\\]]*]\\s*$",
             Pattern.CASE_INSENSITIVE);
-    private static final Pattern WORD_TAG =
-            Pattern.compile("<\\d{1,3}:\\d{1,2}(?:[.:]\\d{1,3})?>");
 
     private LrcParser() {
     }
@@ -47,7 +46,8 @@ public final class LrcParser {
         Matcher offsetMatcher = OFFSET_TAG.matcher(raw);
         if (offsetMatcher.find()) {
             try {
-                offset = Long.parseLong(offsetMatcher.group(1));
+                // Bound the shift so adding it to a cue cannot overflow the player clock.
+                offset = Integer.parseInt(offsetMatcher.group(1));
             } catch (NumberFormatException ignored) {
             }
         }
@@ -62,15 +62,16 @@ public final class LrcParser {
             int textStart = 0;
             // only timestamps at the very start of the line count
             while (m.find() && m.start() == textStart) {
-                times.add(toMillis(m.group(1), m.group(2), m.group(3)) - offset);
+                times.add(toMillis(m));
                 textStart = m.end();
             }
 
-            String text = WORD_TAG.matcher(line.substring(textStart)).replaceAll("").trim();
-
             if (!times.isEmpty()) {
+                StringBuilder text = new StringBuilder();
+                List<LyricLine.Word> words = parseWords(line.substring(textStart), times.get(0), text);
+                String display = text.toString().trim();
                 for (long time : times) {
-                    timed.add(new LyricLine(Math.max(0, time), text));
+                    timed.add(new LyricLine(time - offset, display, words));
                 }
             } else if (!OFFSET_TAG.matcher(line).find() && !isMetadataTag(line)) {
                 plain.add(new LyricLine(-1, line.trim()));
@@ -108,7 +109,70 @@ public final class LrcParser {
         return METADATA_TAG.matcher(line).matches();
     }
 
-    private static long toMillis(String min, String sec, String fraction) {
+    /**
+     * Tags are absolute song times. Store offsets from the first line tag, so repeated lines
+     * can share both the text and its timing. Untagged opening text starts with the line.
+     */
+    private static List<LyricLine.Word> parseWords(String raw, long lineMs, StringBuilder text) {
+        Matcher tag = WORD_TAG.matcher(raw);
+        if (!tag.find()) {
+            text.append(raw);
+            return Collections.emptyList();
+        }
+
+        List<LyricLine.Word> words = new ArrayList<>();
+        int from = 0;
+        long offset = 0;
+        boolean ordered = true;
+        do {
+            appendWord(text, words, offset, raw, from, tag.start());
+            long next = toMillis(tag) - lineMs;
+            if (next < offset) {
+                ordered = false;
+            }
+            offset = next;
+            from = tag.end();
+        } while (tag.find());
+        appendWord(text, words, offset, raw, from, raw.length());
+
+        // Broken timestamps shouldn't hide the lyric or highlight words out of order.
+        return ordered ? Collections.unmodifiableList(words) : Collections.emptyList();
+    }
+
+    private static void appendWord(StringBuilder text, List<LyricLine.Word> words, long offset,
+                                   String raw, int from, int to) {
+        // Match String.trim() at the left edge before recording any UTF-16 indices.
+        if (text.length() == 0) {
+            while (from < to && raw.charAt(from) <= ' ') {
+                from++;
+            }
+        }
+        int start = text.length();
+        text.append(raw, from, to);
+        int end = text.length();
+        // Keep spacing in the displayed string, but not in the underline.
+        while (start < end && isPadding(text.charAt(start))) {
+            start++;
+        }
+        while (end > start && isPadding(text.charAt(end - 1))) {
+            end--;
+        }
+        if (start < end) {
+            words.add(new LyricLine.Word(offset, start, end));
+        } else if (!words.isEmpty()) {
+            // A tag with no following text ends the word, even before the next line.
+            words.add(new LyricLine.Word(offset, 0, 0));
+        }
+    }
+
+    private static boolean isPadding(char ch) {
+        return ch <= ' ' || Character.isWhitespace(ch);
+    }
+
+    private static long toMillis(Matcher timestamp) {
+        String min = timestamp.group(1);
+        String sec = timestamp.group(2);
+        String fraction = timestamp.group(3);
         long ms = Long.parseLong(min) * 60_000L + Long.parseLong(sec) * 1000L;
         if (fraction != null) {
             long f = Long.parseLong(fraction);
